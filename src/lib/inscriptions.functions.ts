@@ -17,7 +17,11 @@ const schema = z.object({
   email: z.union([z.literal(""), z.string().email()]),
   filiere: z.string().trim().max(120),
   bagages: z.coerce.number().int().min(1).max(20),
-  reference_transaction: z.string().trim().max(80),
+  reference_transaction: z
+    .string()
+    .max(80)
+    .transform((v) => v.toUpperCase().replace(/[^A-Z0-9]/g, ""))
+    .pipe(z.string().min(6)),
 });
 
 export const submitInscription = createServerFn({ method: "POST" })
@@ -60,13 +64,20 @@ export const submitInscription = createServerFn({ method: "POST" })
         id,
         email: fields.email || null,
         filiere: fields.filiere || null,
-        reference_transaction: fields.reference_transaction || null,
+        reference_transaction: fields.reference_transaction,
         montant: caravane.prix,
         moyen_paiement: "manuel",
         statut: "en_attente",
         preuve_path: path,
       });
       if (!error) return { id, error: null };
+      if (error.message.includes("inscriptions_transaction_unique")) {
+        await supabaseAdmin.storage.from(BUCKET).remove([path]);
+        return {
+          id: null,
+          error: "Ce numéro de transaction a déjà été utilisé. Vérifie-le ou contacte le bureau.",
+        };
+      }
       if (error.code !== "23505") {
         console.error("Insertion inscription", error.message);
         break;
@@ -87,7 +98,8 @@ export const getPreuveUrl = createServerFn({ method: "POST" })
       .select("role")
       .eq("user_id", context.userId)
       .in("role", ["admin", "bureau"]);
-    if (!roles?.length) throw new Error("Forbidden");
+    const meta = context.claims.app_metadata as { must_change_password?: boolean } | undefined;
+    if (!roles?.length || meta?.must_change_password) throw new Error("Forbidden");
 
     const { data: insc } = await supabaseAdmin
       .from("inscriptions")

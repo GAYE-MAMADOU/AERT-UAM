@@ -98,6 +98,7 @@ export const createBureauUser = createServerFn({ method: "POST" })
       email: data.email,
       password: data.password,
       email_confirm: true,
+      app_metadata: { must_change_password: true },
     });
     if (createErr) throw new Error(createErr.message);
 

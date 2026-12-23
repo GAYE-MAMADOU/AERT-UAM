@@ -11,6 +11,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useServerFn } from "@tanstack/react-start";
 import { getPreuveUrl } from "@/lib/inscriptions.functions";
 import { ArrowLeft, Check, X, Bus as BusIcon, Plus, Lock, Unlock, Save, Users, Search } from "lucide-react";
@@ -50,6 +51,7 @@ function CaravaneDetail() {
   const [items, setItems] = useState<Inscription[]>([]);
   const [buses, setBuses] = useState<Bus[]>([]);
   const [lien, setLien] = useState("");
+  const [apercu, setApercu] = useState<{ url: string; insc: Inscription } | null>(null);
   const fetchPreuve = useServerFn(getPreuveUrl);
   const [refs, setRefs] = useState<Record<string, string>>({});
   const [newBus, setNewBus] = useState({ nom: "", places: 50 });
@@ -106,13 +108,10 @@ function CaravaneDetail() {
   }
 
   async function showPreuve(insc: Inscription) {
-    // Onglet ouvert avant l'attente, sinon le navigateur le bloque
-    const tab = window.open("", "_blank");
     try {
       const { url } = await fetchPreuve({ data: { inscription_id: insc.id } });
-      if (tab) { tab.opener = null; tab.location.href = url; } else window.location.href = url;
+      setApercu({ url, insc });
     } catch (err) {
-      tab?.close();
       toast.error(err instanceof Error ? err.message : "Capture indisponible");
     }
   }
@@ -154,17 +153,22 @@ function CaravaneDetail() {
   }
 
   async function validate(insc: Inscription) {
-    const txRef = refs[insc.id] ?? insc.reference_transaction ?? "";
-    if (!txRef && !insc.preuve_path) { toast.error("Saisis la référence Wave/OM"); return; }
+    const txRef = (refs[insc.id] ?? insc.reference_transaction ?? "")
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "");
+    if (txRef.length < 6) { toast.error("Saisis le numéro de transaction"); return; }
     const bus = pickOpenBus();
     if (!bus) { toast.error("Aucun bus ouvert disponible. Ouvre un nouveau bus."); return; }
 
     const { data: u } = await supabase.auth.getUser();
     const { error } = await supabase.from("inscriptions").update({
-      statut: "valide", reference_transaction: txRef || null, bus_id: bus.id,
+      statut: "valide", reference_transaction: txRef, bus_id: bus.id,
       valide_par: u.user?.id, valide_le: new Date().toISOString(),
     }).eq("id", insc.id);
-    if (error) { toast.error(error.message); return; }
+    if (error) {
+      toast.error(error.code === "23505" ? "Ce numéro de transaction est déjà utilisé par une autre inscription." : error.message);
+      return;
+    }
 
     // Si le bus devient plein, on le marque comme plein
     const newCount = countInBus(bus.id) + 1;
@@ -341,6 +345,29 @@ function CaravaneDetail() {
         )}
       </section>
 
+
+      <Dialog open={apercu !== null} onOpenChange={(o) => !o && setApercu(null)}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Preuve de paiement</DialogTitle>
+          </DialogHeader>
+          {apercu && (
+            <>
+              <div className="text-sm">
+                <div className="font-medium">{apercu.insc.nom_complet} · {apercu.insc.montant} FCFA</div>
+                <div className="text-muted-foreground break-all">
+                  Transaction : <code className="text-foreground">{apercu.insc.reference_transaction ?? "non renseignée"}</code>
+                </div>
+              </div>
+              <img
+                src={apercu.url}
+                alt={`Capture du paiement de ${apercu.insc.nom_complet}`}
+                className="w-full max-h-[65vh] object-contain rounded-md border border-border"
+              />
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* INSCRIPTIONS */}
       <section className="mt-8">

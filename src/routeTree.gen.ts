@@ -14,6 +14,7 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as BureauRouteImport } from './routes/bureau'
 import { Route as CaravanesRouteImport } from './routes/caravanes'
+import { Route as ChangerMotDePasseRouteImport } from './routes/changer-mot-de-passe'
 import { Route as ConditionsRouteImport } from './routes/conditions'
 import { Route as ConfidentialiteRouteImport } from './routes/confidentialite'
 import { Route as ContactRouteImport } from './routes/contact'
@@ -52,6 +53,11 @@ const BureauRoute = BureauRouteImport.update({
 const CaravanesRoute = CaravanesRouteImport.update({
   id: '/caravanes',
   path: '/caravanes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChangerMotDePasseRoute = ChangerMotDePasseRouteImport.update({
+  id: '/changer-mot-de-passe',
+  path: '/changer-mot-de-passe',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConditionsRoute = ConditionsRouteImport.update({
@@ -139,6 +145,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/bureau': typeof BureauRoute
   '/caravanes': typeof CaravanesRoute
+  '/changer-mot-de-passe': typeof ChangerMotDePasseRoute
   '/conditions': typeof ConditionsRoute
   '/confidentialite': typeof ConfidentialiteRoute
   '/contact': typeof ContactRoute
@@ -160,6 +167,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/bureau': typeof BureauRoute
   '/caravanes': typeof CaravanesRoute
+  '/changer-mot-de-passe': typeof ChangerMotDePasseRoute
   '/conditions': typeof ConditionsRoute
   '/confidentialite': typeof ConfidentialiteRoute
   '/contact': typeof ContactRoute
@@ -182,6 +190,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/bureau': typeof BureauRoute
   '/caravanes': typeof CaravanesRoute
+  '/changer-mot-de-passe': typeof ChangerMotDePasseRoute
   '/conditions': typeof ConditionsRoute
   '/confidentialite': typeof ConfidentialiteRoute
   '/contact': typeof ContactRoute
@@ -205,6 +214,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/bureau'
     | '/caravanes'
+    | '/changer-mot-de-passe'
     | '/conditions'
     | '/confidentialite'
     | '/contact'
@@ -226,6 +236,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/bureau'
     | '/caravanes'
+    | '/changer-mot-de-passe'
     | '/conditions'
     | '/confidentialite'
     | '/contact'
@@ -247,6 +258,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/bureau'
     | '/caravanes'
+    | '/changer-mot-de-passe'
     | '/conditions'
     | '/confidentialite'
     | '/contact'
@@ -270,6 +282,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   BureauRoute: typeof BureauRoute
   CaravanesRoute: typeof CaravanesRoute
+  ChangerMotDePasseRoute: typeof ChangerMotDePasseRoute
   ConditionsRoute: typeof ConditionsRoute
   ConfidentialiteRoute: typeof ConfidentialiteRoute
   ContactRoute: typeof ContactRoute
@@ -315,6 +328,13 @@ declare module '@tanstack/react-router' {
       path: '/caravanes'
       fullPath: '/caravanes'
       preLoaderRoute: typeof CaravanesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/changer-mot-de-passe': {
+      id: '/changer-mot-de-passe'
+      path: '/changer-mot-de-passe'
+      fullPath: '/changer-mot-de-passe'
+      preLoaderRoute: typeof ChangerMotDePasseRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/conditions': {
@@ -463,6 +483,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   BureauRoute: BureauRoute,
   CaravanesRoute: CaravanesRoute,
+  ChangerMotDePasseRoute: ChangerMotDePasseRoute,
   ConditionsRoute: ConditionsRoute,
   ConfidentialiteRoute: ConfidentialiteRoute,
   ContactRoute: ContactRoute,

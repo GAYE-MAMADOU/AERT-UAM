@@ -6,6 +6,9 @@ export const Route = createFileRoute("/_authenticated")({
   beforeLoad: async () => {
     const { data, error } = await supabase.auth.getUser();
     if (error || !data.user) throw redirect({ to: "/auth" });
+    if (data.user.app_metadata?.must_change_password === true) {
+      throw redirect({ to: "/changer-mot-de-passe" });
+    }
     return { user: data.user };
   },
   component: () => <Outlet />,

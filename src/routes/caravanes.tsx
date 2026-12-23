@@ -297,10 +297,18 @@ function InscriptionDialog({ caravane }: { caravane: Caravane }) {
               />
             </div>
             <div>
-              <Label>ID de la transaction (optionnel)</Label>
-              <Input value={txRef} onChange={(e) => setTxRef(e.target.value)} />
+              <Label>Numéro de transaction</Label>
+              <Input
+                required
+                minLength={6}
+                maxLength={80}
+                value={txRef} onChange={(e) => setTxRef(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground mt-1">
+                Recopie-le exactement depuis le reçu de ton paiement.
+              </p>
             </div>
-            <Button type="submit" disabled={loading || !preuve} className="w-full">
+            <Button type="submit" disabled={loading || !preuve || txRef.replace(/[^A-Za-z0-9]/g, "").length < 6} className="w-full">
               {loading ? "Envoi…" : "Confirmer mon paiement"}
             </Button>
             <Button type="button" variant="ghost" className="w-full" onClick={() => setStep("infos")}>
