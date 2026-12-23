@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
-import { createPaytechPayment, reconcilePaytechPayment } from "@/lib/payments.functions";
+import { submitInscription } from "@/lib/inscriptions.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -52,51 +52,13 @@ type Caravane = {
   places_total: number;
   numero_wave: string | null;
   numero_om: string | null;
+  lien_paiement: string | null;
   description: string | null;
 };
 
 function CaravanesPublic() {
   const [items, setItems] = useState<Caravane[]>([]);
   const [loading, setLoading] = useState(true);
-  const reconcilePayment = useServerFn(reconcilePaytechPayment);
-  const navigate = useNavigate();
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    const paid = params.get("paid");
-    const payment = params.get("payment");
-    const cancelled = params.get("cancelled");
-    if (paid) toast.success(`Paiement reçu ! Ton inscription ${paid} est en cours de validation.`);
-    if (cancelled) toast.info(`Paiement annulé (${cancelled}). Tu peux réessayer.`);
-    if (payment) {
-      reconcilePayment({ data: { inscription_id: payment } })
-        .then((result) => {
-          if (result.status === "validated") {
-            toast.success(
-              `Paiement confirmé ! Ton inscription ${result.reference ?? ""} est validée.`,
-            );
-            // On redirige directement vers le billet (avec QR code) au lieu de laisser
-            // la référence disparaître dans un toast — l'utilisateur a le temps de
-            // l'enregistrer ou d'en faire une capture d'écran.
-            navigate({ to: "/billet/$id", params: { id: payment } });
-          } else {
-            toast.info(
-              "Paiement en cours de confirmation. Ton inscription sera mise à jour automatiquement.",
-            );
-          }
-        })
-        .catch(() => toast.info("Paiement reçu. La confirmation automatique est encore en cours."));
-    }
-    if (paid || payment || cancelled) {
-      const url = new URL(window.location.href);
-      url.searchParams.delete("paid");
-      url.searchParams.delete("payment");
-      url.searchParams.delete("cancelled");
-      window.history.replaceState({}, "", url.toString());
-    }
-  }, [reconcilePayment, navigate]);
-
   useEffect(() => {
     let ignore = false;
     async function load() {
@@ -133,7 +95,7 @@ function CaravanesPublic() {
         </h1>
         <p className="text-muted-foreground mt-3">
           Inscris-toi à une caravane organisée par l'AERT–UAM. Bagages pris en charge, départ
-          groupé, paiement simple via Wave ou Orange Money.
+          groupé, paiement mobile puis validation par le bureau.
         </p>
       </header>
 
@@ -197,56 +159,59 @@ function InscriptionDialog({ caravane }: { caravane: Caravane }) {
   const [filiere, setFiliere] = useState("");
   const [bagages, setBagages] = useState(1);
 
+  const [txRef, setTxRef] = useState("");
+  const [preuve, setPreuve] = useState<File | null>(null);
+  const [step, setStep] = useState<"infos" | "preuve">("infos");
   const [loading, setLoading] = useState(false);
 
-  const startCheckout = useServerFn(createPaytechPayment);
+  const send = useServerFn(submitInscription);
+  const navigate = useNavigate();
 
-  async function submit(e: React.FormEvent) {
+  // « Payer » ouvre le compte marchand dans un nouvel onglet ; la fenêtre
+  // d'envoi de la capture attend derrière.
+  function pay(e: React.FormEvent) {
     e.preventDefault();
+    window.open(caravane.lien_paiement!, "_blank", "noopener,noreferrer");
+    setStep("preuve");
+  }
+
+  async function confirmPayment(e: React.FormEvent) {
+    e.preventDefault();
+    if (!preuve) return;
     setLoading(true);
-    const inscriptionId = crypto.randomUUID();
-    const { error } = await supabase.from("inscriptions").insert({
-      id: inscriptionId,
+    const form = new FormData();
+    Object.entries({
       caravane_id: caravane.id,
       nom_complet: nom,
       telephone: tel,
-      email: email || null,
-      filiere: filiere || null,
-      bagages,
-      montant: caravane.prix,
-      moyen_paiement: "paytech",
-    });
-
-    if (error) {
-      setLoading(false);
-      toast.error(error.message ?? "Erreur lors de l'inscription");
-      return;
-    }
-
+      email,
+      filiere,
+      bagages: String(bagages),
+      reference_transaction: txRef,
+    }).forEach(([k, v]) => form.append(k, v));
+    form.append("preuve", preuve);
     try {
-      const pay = await startCheckout({ data: { inscription_id: inscriptionId } });
-      if (!pay?.url) {
-        setLoading(false);
-        toast.error(pay?.error ?? "Impossible d'initier le paiement. Contacte le bureau.");
+      const res = await send({ data: form });
+      if (!res.id) {
+        toast.error(res.error);
         return;
       }
-      toast.success("Ouverture de la page de paiement sécurisée…");
-      // La page PayTech refuse d'être affichée dans une iframe (aperçu Lovable) :
-      // on sort de l'iframe ou on ouvre un nouvel onglet.
-      const opened = window.open(pay.url, "_blank", "noopener,noreferrer");
-      if (!opened) {
-        if (window.top && window.top !== window.self) {
-          window.top.location.href = pay.url;
-        } else {
-          window.location.href = pay.url;
-        }
-      }
-      setLoading(false);
+      toast.success("Preuve envoyée ! Ton billet sera activé après vérification.");
       setOpen(false);
+      navigate({ to: "/billet/$id", params: { id: res.id } });
     } catch {
+      toast.error("Envoi impossible. Vérifie tes informations et la capture (4 Mo maximum).");
+    } finally {
       setLoading(false);
-      toast.error("Impossible d'initier le paiement. Contacte le bureau.");
     }
+  }
+
+  if (!caravane.lien_paiement) {
+    return (
+      <Button className="w-full" disabled>
+        Paiement bientôt disponible
+      </Button>
+    );
   }
 
   return (
@@ -254,57 +219,95 @@ function InscriptionDialog({ caravane }: { caravane: Caravane }) {
       <DialogTrigger asChild>
         <Button className="w-full">S'inscrire</Button>
       </DialogTrigger>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>S'inscrire à la caravane</DialogTitle>
+          <DialogTitle>
+            {step === "infos" ? "S'inscrire à la caravane" : "Confirmer ton paiement"}
+          </DialogTitle>
         </DialogHeader>
-        <form onSubmit={submit} className="space-y-3">
-          <div>
-            <Label>Nom complet</Label>
-            <Input required value={nom} onChange={(e) => setNom(e.target.value)} />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
+        {step === "infos" ? (
+          <form onSubmit={pay} className="space-y-3">
             <div>
-              <Label>Téléphone</Label>
+              <Label>Nom complet</Label>
+              <Input required minLength={2} value={nom} onChange={(e) => setNom(e.target.value)} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>Téléphone</Label>
+                <Input
+                  required
+                  type="tel"
+                  minLength={7}
+                  value={tel}
+                  onChange={(e) => setTel(e.target.value)}
+                  placeholder="77 000 00 00"
+                />
+              </div>
+              <div>
+                <Label>Bagages</Label>
+                <Input
+                  required
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={bagages}
+                  onChange={(e) => setBagages(+e.target.value)}
+                />
+              </div>
+            </div>
+            <div>
+              <Label>Email (optionnel)</Label>
+              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            </div>
+            <div>
+              <Label>Filière (optionnel)</Label>
+              <Input value={filiere} onChange={(e) => setFiliere(e.target.value)} />
+            </div>
+            <div className="rounded-md border border-gold/40 bg-gold/5 p-3 text-xs flex items-start gap-2">
+              <CreditCard className="h-4 w-4 mt-0.5 text-primary shrink-0" />
+              <span>
+                Paie <strong>{caravane.prix} FCFA</strong>, fais une capture d'écran de la
+                confirmation, puis reviens ici pour l'envoyer.
+              </span>
+            </div>
+            <Button type="submit" className="w-full">
+              Payer {caravane.prix} FCFA
+            </Button>
+          </form>
+        ) : (
+          <form onSubmit={confirmPayment} className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Montant à payer : <strong>{caravane.prix} FCFA</strong>.{" "}
+              <a
+                href={caravane.lien_paiement}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline text-primary"
+              >
+                Rouvrir la page de paiement
+              </a>
+            </p>
+            <div>
+              <Label>Capture d'écran du paiement</Label>
               <Input
                 required
-                value={tel}
-                onChange={(e) => setTel(e.target.value)}
-                placeholder="77 000 00 00"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => setPreuve(e.target.files?.[0] ?? null)}
               />
             </div>
             <div>
-              <Label>Bagages</Label>
-              <Input
-                required
-                type="number"
-                min={1}
-                value={bagages}
-                onChange={(e) => setBagages(+e.target.value)}
-              />
+              <Label>ID de la transaction (optionnel)</Label>
+              <Input value={txRef} onChange={(e) => setTxRef(e.target.value)} />
             </div>
-          </div>
-          <div>
-            <Label>Email (optionnel)</Label>
-            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-          </div>
-          <div>
-            <Label>Filière (optionnel)</Label>
-            <Input value={filiere} onChange={(e) => setFiliere(e.target.value)} />
-          </div>
-          <div className="rounded-md border border-gold/40 bg-gold/5 p-3 text-xs text-foreground/80 flex items-start gap-2">
-            <CreditCard className="h-4 w-4 mt-0.5 text-primary shrink-0" />
-            <span>
-              Tu seras redirigé vers la page de paiement sécurisée <strong>PayTech</strong> pour
-              payer par <strong>Wave</strong>, <strong>Orange Money</strong>,{" "}
-              <strong>Free Money</strong> ou carte bancaire. Ton inscription sera validée{" "}
-              <strong>automatiquement</strong> dès réception du paiement.
-            </span>
-          </div>
-          <Button type="submit" disabled={loading} className="w-full">
-            {loading ? "Préparation du paiement…" : `Payer ${caravane.prix} FCFA (Wave / OM)`}
-          </Button>
-        </form>
+            <Button type="submit" disabled={loading || !preuve} className="w-full">
+              {loading ? "Envoi…" : "Confirmer mon paiement"}
+            </Button>
+            <Button type="button" variant="ghost" className="w-full" onClick={() => setStep("infos")}>
+              Modifier mes informations
+            </Button>
+          </form>
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -369,7 +372,7 @@ function LookupCard() {
       </p>
       <form onSubmit={search} className="mt-4 grid sm:grid-cols-[1fr_1fr_auto] gap-3">
         <Input
-          placeholder="Référence (ex. AERT-XXXX)"
+          placeholder="Référence (ex. CRV-26-0000)"
           value={ref}
           onChange={(e) => setRef(e.target.value)}
           required
@@ -400,7 +403,7 @@ function LookupCard() {
             <div className={`mt-2 inline-flex items-center gap-1 text-sm ${statutInfo.cls}`}>
               <statutInfo.icon className="h-4 w-4" /> {statutInfo.label}
             </div>
-            {result.statut === "valide" && (
+            {result.statut !== "refuse" && (
               <Button asChild size="sm" className="mt-3 w-full">
                 <Link to="/billet/$id" params={{ id: result.id }}>
                   <QrCode className="mr-1.5 h-4 w-4" /> Voir mon billet

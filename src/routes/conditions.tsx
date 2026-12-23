@@ -51,11 +51,11 @@ function ConditionsPage() {
 
       <LegalSection title="3. Paiement">
         <p>
-          Le paiement s'effectue en ligne via notre prestataire PayTech (Orange Money, Wave, Free
-          Money, Wizall ou carte bancaire), en francs CFA (XOF). Dès que le paiement est confirmé,
-          ton inscription est validée automatiquement et ton billet est disponible. Si ton
-          paiement est débité mais que ton inscription reste en attente, contacte le bureau avec
-          ta référence d'inscription et la preuve de paiement.
+          Le paiement s'effectue par paiement mobile sur le compte marchand indiqué pour la
+          caravane, en francs CFA (XOF). Après avoir payé, tu envoies la capture d'écran de la
+          transaction. Ton billet reste inactif jusqu'à la vérification du paiement par le bureau.
+          Si ton inscription reste en attente, contacte le bureau avec ta référence et la preuve de
+          paiement.
         </p>
         <p>
           Les conditions d'annulation et de remboursement sont fixées par le bureau pour chaque

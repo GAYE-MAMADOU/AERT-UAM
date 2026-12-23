@@ -121,7 +121,9 @@ function AdminScan() {
             )}
             {result.status === "not_paid" && (
               <>
-                <div className="font-medium text-destructive">Paiement non validé</div>
+                <div className="font-medium text-destructive">
+                  {result.refused ? "Paiement refusé" : "Place non confirmée · billet inactif"}
+                </div>
                 <div>
                   {result.nom_complet} ({result.reference})
                 </div>

@@ -38,8 +38,8 @@ function ConfidentialitePage() {
           <li>le nombre de bagages déclarés ;</li>
           <li>
             les informations liées à ton inscription : caravane choisie, référence d'inscription,
-            montant, moyen et référence de paiement, statut (en attente, validée, refusée), bus
-            attribué ;
+            montant, moyen et référence de paiement, capture d'écran du paiement, statut (en
+            attente, validée, refusée), bus attribué ;
           </li>
           <li>
             ton embarquement : lorsque ton billet est scanné, nous enregistrons que tu es monté
@@ -53,7 +53,8 @@ function ConfidentialitePage() {
         </p>
         <p>
           Nous ne collectons pas ton numéro de carte bancaire, ni ton code secret Wave ou Orange
-          Money : le paiement se fait sur la page sécurisée de notre prestataire de paiement.
+          Money : le paiement se fait en dehors du site, avec ton service de paiement mobile. Évite
+          de laisser apparaître ton solde sur la capture que tu envoies.
         </p>
       </LegalSection>
 
@@ -78,10 +79,8 @@ function ConfidentialitePage() {
             peuvent consulter les inscriptions pour gérer les caravanes.
           </li>
           <li>
-            <strong>PayTech</strong>, notre prestataire de paiement, traite ton paiement (Orange
-            Money, Wave, Free Money, Wizall, carte bancaire). Nous lui transmettons le libellé de
-            la caravane, le montant et ta référence d'inscription ; tu saisis tes informations de
-            paiement directement chez lui. Ses propres règles de confidentialité s'appliquent.
+            <strong>Le service de paiement mobile</strong> que tu utilises traite ton paiement
+            selon ses propres règles de confidentialité.
           </li>
           <li>
             <strong>Nos prestataires techniques</strong> : Supabase (base de données et

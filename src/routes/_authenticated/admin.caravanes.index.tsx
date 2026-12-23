@@ -124,8 +124,7 @@ function CaravaneForm({ onDone }: { onDone: () => void }) {
   const [dateDepart, setDateDepart] = useState("");
   const [lieuDepart, setLieuDepart] = useState("UAM Diamniadio");
   const [prix, setPrix] = useState(2000);
-  const [wave, setWave] = useState("");
-  const [om, setOm] = useState("");
+  const [lien, setLien] = useState("");
   const [desc, setDesc] = useState("");
   const [buses, setBuses] = useState<BusDraft[]>([{ nom: "Car 1", places: 50 }]);
   const [loading, setLoading] = useState(false);
@@ -148,11 +147,14 @@ function CaravaneForm({ onDone }: { onDone: () => void }) {
     if (buses.some((b) => !b.nom.trim() || b.places <= 0)) {
       toast.error("Chaque car doit avoir un nom et des places > 0"); return;
     }
+    if (!lien.startsWith("https://")) {
+      toast.error("Le lien de paiement doit commencer par https://"); return;
+    }
     setLoading(true);
     const { data, error } = await supabase.from("caravanes").insert({
       titre, trajet, date_depart: new Date(dateDepart).toISOString(),
       lieu_depart: lieuDepart, prix, places_total: totalPlaces,
-      numero_wave: wave || null, numero_om: om || null, description: desc || null,
+      lien_paiement: lien.trim(), description: desc || null,
     }).select("id").single();
     if (error || !data) { setLoading(false); toast.error(error?.message ?? "Erreur"); return; }
 
@@ -179,10 +181,7 @@ function CaravaneForm({ onDone }: { onDone: () => void }) {
       </div>
       <div><Label>Lieu de départ</Label><Input required value={lieuDepart} onChange={(e) => setLieuDepart(e.target.value)} /></div>
       <div><Label>Prix (FCFA)</Label><Input required type="number" value={prix} onChange={(e) => setPrix(+e.target.value)} /></div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div><Label>Numéro Wave</Label><Input value={wave} onChange={(e) => setWave(e.target.value)} placeholder="77 000 00 00" /></div>
-        <div><Label>Numéro Orange Money</Label><Input value={om} onChange={(e) => setOm(e.target.value)} placeholder="78 000 00 00" /></div>
-      </div>
+      <div><Label>Lien de paiement marchand</Label><Input required type="url" value={lien} onChange={(e) => setLien(e.target.value)} placeholder="https://…" /></div>
       <div><Label>Description</Label><Textarea value={desc} onChange={(e) => setDesc(e.target.value)} rows={3} /></div>
 
       <div className="rounded-lg border border-border p-3 space-y-2">

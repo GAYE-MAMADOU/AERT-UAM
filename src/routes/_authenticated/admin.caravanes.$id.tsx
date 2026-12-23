@@ -11,6 +11,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
+import { useServerFn } from "@tanstack/react-start";
+import { getPreuveUrl } from "@/lib/inscriptions.functions";
 import { ArrowLeft, Check, X, Bus as BusIcon, Plus, Lock, Unlock, Save, Users, Search } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/admin/caravanes/$id")({
@@ -30,6 +32,7 @@ type Inscription = {
   statut: "en_attente" | "valide" | "refuse";
   bus_id: string | null;
   embarque: boolean;
+  preuve_path: string | null;
   created_at: string;
 };
 
@@ -46,6 +49,8 @@ function CaravaneDetail() {
   const [caravane, setCaravane] = useState<{ titre: string; trajet: string } | null>(null);
   const [items, setItems] = useState<Inscription[]>([]);
   const [buses, setBuses] = useState<Bus[]>([]);
+  const [lien, setLien] = useState("");
+  const fetchPreuve = useServerFn(getPreuveUrl);
   const [refs, setRefs] = useState<Record<string, string>>({});
   const [newBus, setNewBus] = useState({ nom: "", places: 50 });
   const [editPlaces, setEditPlaces] = useState<Record<string, number>>({});
@@ -56,11 +61,11 @@ function CaravaneDetail() {
 
   async function load() {
     const [c, i, b] = await Promise.all([
-      supabase.from("caravanes").select("titre, trajet").eq("id", id).single(),
+      supabase.from("caravanes").select("titre, trajet, lien_paiement").eq("id", id).single(),
       supabase.from("inscriptions").select("*").eq("caravane_id", id).order("created_at", { ascending: false }),
       supabase.from("bus").select("*").eq("caravane_id", id).order("numero", { ascending: true }),
     ]);
-    if (c.data) setCaravane(c.data);
+    if (c.data) { setCaravane(c.data); setLien(c.data.lien_paiement ?? ""); }
     if (i.data) setItems(i.data as Inscription[]);
     if (b.data) setBuses(b.data as Bus[]);
   }
@@ -90,6 +95,26 @@ function CaravaneDetail() {
       if (countInBus(b.id) < b.places_total) return b;
     }
     return null;
+  }
+
+  // Permet d'ajouter ou corriger le lien des caravanes déjà créées
+  async function saveLien(e: React.FormEvent) {
+    e.preventDefault();
+    if (!lien.startsWith("https://")) { toast.error("Le lien doit commencer par https://"); return; }
+    const { error } = await supabase.from("caravanes").update({ lien_paiement: lien.trim() }).eq("id", id);
+    if (error) toast.error(error.message); else toast.success("Lien de paiement enregistré");
+  }
+
+  async function showPreuve(insc: Inscription) {
+    // Onglet ouvert avant l'attente, sinon le navigateur le bloque
+    const tab = window.open("", "_blank");
+    try {
+      const { url } = await fetchPreuve({ data: { inscription_id: insc.id } });
+      if (tab) { tab.opener = null; tab.location.href = url; } else window.location.href = url;
+    } catch (err) {
+      tab?.close();
+      toast.error(err instanceof Error ? err.message : "Capture indisponible");
+    }
   }
 
   async function addBus(e: React.FormEvent) {
@@ -130,13 +155,13 @@ function CaravaneDetail() {
 
   async function validate(insc: Inscription) {
     const txRef = refs[insc.id] ?? insc.reference_transaction ?? "";
-    if (!txRef) { toast.error("Saisis la référence Wave/OM"); return; }
+    if (!txRef && !insc.preuve_path) { toast.error("Saisis la référence Wave/OM"); return; }
     const bus = pickOpenBus();
     if (!bus) { toast.error("Aucun bus ouvert disponible. Ouvre un nouveau bus."); return; }
 
     const { data: u } = await supabase.auth.getUser();
     const { error } = await supabase.from("inscriptions").update({
-      statut: "valide", reference_transaction: txRef, bus_id: bus.id,
+      statut: "valide", reference_transaction: txRef || null, bus_id: bus.id,
       valide_par: u.user?.id, valide_le: new Date().toISOString(),
     }).eq("id", insc.id);
     if (error) { toast.error(error.message); return; }
@@ -199,6 +224,11 @@ function CaravaneDetail() {
       </Link>
       <h1 className="font-display text-3xl text-primary mt-2">{caravane?.titre ?? "Caravane"}</h1>
       <p className="text-sm text-muted-foreground">{caravane?.trajet}</p>
+
+      <form onSubmit={saveLien} className="mt-4 flex flex-col sm:flex-row gap-2">
+        <Input type="url" required value={lien} onChange={(e) => setLien(e.target.value)} placeholder="Lien de paiement marchand (https://…)" />
+        <Button type="submit" variant="outline">Enregistrer le lien</Button>
+      </form>
 
       <div className="mt-6 flex gap-3 text-xs flex-wrap">
         <Pill label="Validés" value={counts.valide} tone="ok" />
@@ -403,13 +433,18 @@ function CaravaneDetail() {
                       📞 {i.telephone} · {i.email ?? "—"} · 🎒 {i.bagages} bagage(s) · 💰 {i.montant} FCFA
                       {i.moyen_paiement ? ` · ${i.moyen_paiement}` : ""}
                     </div>
+                    {i.preuve_path && (
+                      <Button size="sm" variant="outline" className="mt-2" onClick={() => showPreuve(i)}>
+                        Voir la capture
+                      </Button>
+                    )}
                   </div>
                   {i.statut === "en_attente" && (
                     <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
                       <Input
                         placeholder="Réf. transaction Wave/OM"
                         className="w-full sm:w-56"
-                        value={refs[i.id] ?? ""}
+                        value={refs[i.id] ?? i.reference_transaction ?? ""}
                         onChange={(e) => setRefs({ ...refs, [i.id]: e.target.value })}
                       />
                       <div className="flex items-center gap-2">

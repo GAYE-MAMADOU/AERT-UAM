@@ -27,7 +27,6 @@ import { Route as AuthenticatedAdminIndexRouteImport } from './routes/_authentic
 import { Route as AuthenticatedAdminEvenementsRouteImport } from './routes/_authenticated/admin.evenements'
 import { Route as AuthenticatedAdminScanRouteImport } from './routes/_authenticated/admin.scan'
 import { Route as AuthenticatedAdminUtilisateursRouteImport } from './routes/_authenticated/admin.utilisateurs'
-import { Route as ApiPublicPaytechIpnRouteImport } from './routes/api/public/paytech-ipn'
 import { Route as AuthenticatedAdminCaravanesIndexRouteImport } from './routes/_authenticated/admin.caravanes.index'
 import { Route as AuthenticatedAdminCaravanesIdRouteImport } from './routes/_authenticated/admin.caravanes.$id'
 
@@ -122,11 +121,6 @@ const AuthenticatedAdminUtilisateursRoute =
     path: '/utilisateurs',
     getParentRoute: () => AuthenticatedAdminRoute,
   } as any)
-const ApiPublicPaytechIpnRoute = ApiPublicPaytechIpnRouteImport.update({
-  id: '/api/public/paytech-ipn',
-  path: '/api/public/paytech-ipn',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const AuthenticatedAdminCaravanesIndexRoute =
   AuthenticatedAdminCaravanesIndexRouteImport.update({
     id: '/caravanes/',
@@ -157,7 +151,6 @@ export interface FileRoutesByFullPath {
   '/admin/evenements': typeof AuthenticatedAdminEvenementsRoute
   '/admin/scan': typeof AuthenticatedAdminScanRoute
   '/admin/utilisateurs': typeof AuthenticatedAdminUtilisateursRoute
-  '/api/public/paytech-ipn': typeof ApiPublicPaytechIpnRoute
   '/admin/': typeof AuthenticatedAdminIndexRoute
   '/admin/caravanes/$id': typeof AuthenticatedAdminCaravanesIdRoute
   '/admin/caravanes/': typeof AuthenticatedAdminCaravanesIndexRoute
@@ -178,7 +171,6 @@ export interface FileRoutesByTo {
   '/admin/evenements': typeof AuthenticatedAdminEvenementsRoute
   '/admin/scan': typeof AuthenticatedAdminScanRoute
   '/admin/utilisateurs': typeof AuthenticatedAdminUtilisateursRoute
-  '/api/public/paytech-ipn': typeof ApiPublicPaytechIpnRoute
   '/admin': typeof AuthenticatedAdminIndexRoute
   '/admin/caravanes/$id': typeof AuthenticatedAdminCaravanesIdRoute
   '/admin/caravanes': typeof AuthenticatedAdminCaravanesIndexRoute
@@ -202,7 +194,6 @@ export interface FileRoutesById {
   '/_authenticated/admin/evenements': typeof AuthenticatedAdminEvenementsRoute
   '/_authenticated/admin/scan': typeof AuthenticatedAdminScanRoute
   '/_authenticated/admin/utilisateurs': typeof AuthenticatedAdminUtilisateursRoute
-  '/api/public/paytech-ipn': typeof ApiPublicPaytechIpnRoute
   '/_authenticated/admin/': typeof AuthenticatedAdminIndexRoute
   '/_authenticated/admin/caravanes/$id': typeof AuthenticatedAdminCaravanesIdRoute
   '/_authenticated/admin/caravanes/': typeof AuthenticatedAdminCaravanesIndexRoute
@@ -226,7 +217,6 @@ export interface FileRouteTypes {
     | '/admin/evenements'
     | '/admin/scan'
     | '/admin/utilisateurs'
-    | '/api/public/paytech-ipn'
     | '/admin/'
     | '/admin/caravanes/$id'
     | '/admin/caravanes/'
@@ -247,7 +237,6 @@ export interface FileRouteTypes {
     | '/admin/evenements'
     | '/admin/scan'
     | '/admin/utilisateurs'
-    | '/api/public/paytech-ipn'
     | '/admin'
     | '/admin/caravanes/$id'
     | '/admin/caravanes'
@@ -270,7 +259,6 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/evenements'
     | '/_authenticated/admin/scan'
     | '/_authenticated/admin/utilisateurs'
-    | '/api/public/paytech-ipn'
     | '/_authenticated/admin/'
     | '/_authenticated/admin/caravanes/$id'
     | '/_authenticated/admin/caravanes/'
@@ -290,7 +278,6 @@ export interface RootRouteChildren {
   MissionsRoute: typeof MissionsRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   BilletIdRoute: typeof BilletIdRoute
-  ApiPublicPaytechIpnRoute: typeof ApiPublicPaytechIpnRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -421,13 +408,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminUtilisateursRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
     }
-    '/api/public/paytech-ipn': {
-      id: '/api/public/paytech-ipn'
-      path: '/api/public/paytech-ipn'
-      fullPath: '/api/public/paytech-ipn'
-      preLoaderRoute: typeof ApiPublicPaytechIpnRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/_authenticated/admin/caravanes/': {
       id: '/_authenticated/admin/caravanes/'
       path: '/caravanes'
@@ -491,7 +471,6 @@ const rootRouteChildren: RootRouteChildren = {
   MissionsRoute: MissionsRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   BilletIdRoute: BilletIdRoute,
-  ApiPublicPaytechIpnRoute: ApiPublicPaytechIpnRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

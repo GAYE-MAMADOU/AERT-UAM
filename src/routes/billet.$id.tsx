@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Bus, Calendar, Loader2, Ticket as TicketIcon, XCircle } from "lucide-react";
+import { Bus, Calendar, Clock, Loader2, Ticket as TicketIcon, XCircle } from "lucide-react";
 
 export const Route = createFileRoute("/billet/$id")({
   head: () => ({
@@ -34,7 +34,7 @@ function BilletPage() {
   const [notFound, setNotFound] = useState(false);
 
   useEffect(() => {
-    (async () => {
+    const load = async () => {
       const { data, error } = await supabase.rpc("get_ticket", { _id: id });
       const row = (data as TicketData[] | null)?.[0] ?? null;
       if (error || !row) {
@@ -50,7 +50,10 @@ function BilletPage() {
       const dataUrl = await QRCode.toDataURL(url, { width: 320, margin: 2 });
       setQrDataUrl(dataUrl);
       setLoading(false);
-    })();
+    };
+    load();
+    const timer = setInterval(load, 30000);
+    return () => clearInterval(timer);
   }, [id]);
 
   if (loading) {
@@ -67,9 +70,8 @@ function BilletPage() {
         <XCircle className="h-10 w-10 text-destructive mx-auto mb-3" />
         <h1 className="font-display text-2xl text-primary mb-2">Billet introuvable</h1>
         <p className="text-muted-foreground mb-6">
-          Ce billet n'existe pas, ou ton paiement n'est pas encore validé. Si tu viens de payer,
-          patiente quelques instants puis vérifie via ta référence et ton numéro sur la page
-          Caravanes.
+          Ce billet n'existe pas. Vérifie ton inscription avec ta référence et ton numéro sur la
+          page Caravanes.
         </p>
         <Button asChild>
           <Link to="/caravanes">Retour aux caravanes</Link>
@@ -86,6 +88,24 @@ function BilletPage() {
           <span className="font-display text-lg">Billet AERT–UAM</span>
         </div>
         <div className="p-6 flex flex-col items-center text-center">
+          {/* Statut lu en direct : c'est lui qu'on voit en scannant le QR avec un téléphone */}
+          {ticket.statut === "valide" ? (
+            <div className="w-full mb-4 rounded-lg bg-emerald-500/10 text-emerald-700 p-3">
+              <div className="font-semibold">✓ Place confirmée · Billet actif</div>
+            </div>
+          ) : ticket.statut === "refuse" ? (
+            <div className="w-full mb-4 rounded-lg bg-red-500/10 text-red-700 p-3">
+              <div className="font-semibold">✕ Paiement refusé · Billet invalide</div>
+              <p className="text-xs">Contacte le bureau.</p>
+            </div>
+          ) : (
+            <div className="w-full mb-4 rounded-lg bg-amber-500/10 text-amber-700 p-3">
+              <div className="font-semibold flex items-center justify-center gap-1.5">
+                <Clock className="h-4 w-4" /> Place non confirmée · Billet inactif
+              </div>
+              <p className="text-xs">En attente de validation par le bureau.</p>
+            </div>
+          )}
           {qrDataUrl && (
             <img
               src={qrDataUrl}
@@ -124,8 +144,9 @@ function BilletPage() {
           </div>
 
           <p className="mt-4 text-xs text-muted-foreground">
-            Présente ce QR code (à l'écran ou en capture d'écran) à l'embarquement. Enregistre
-            cette page ou fais une capture d'écran pour la retrouver facilement.
+            {ticket.statut === "valide"
+              ? "Présente ce QR code (à l'écran ou en capture d'écran) à l'embarquement."
+              : "Enregistre ce QR code dès maintenant : il s'activera tout seul après validation. Scanne-le à tout moment pour vérifier ta place."}
           </p>
         </div>
       </div>

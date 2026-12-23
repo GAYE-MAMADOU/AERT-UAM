@@ -41,6 +41,7 @@ export const checkInInscription = createServerFn({ method: "POST" })
     if (insc.statut !== "valide") {
       return {
         status: "not_paid" as const,
+        refused: insc.statut === "refuse",
         nom_complet: insc.nom_complet,
         reference: insc.reference,
       };

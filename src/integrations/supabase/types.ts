@@ -57,6 +57,7 @@ export type Database = {
       }
       caravanes: {
         Row: {
+          lien_paiement: string | null
           created_at: string
           created_by: string | null
           date_depart: string
@@ -73,6 +74,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          lien_paiement?: string | null
           created_at?: string
           created_by?: string | null
           date_depart: string
@@ -89,6 +91,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          lien_paiement?: string | null
           created_at?: string
           created_by?: string | null
           date_depart?: string
@@ -141,6 +144,10 @@ export type Database = {
       }
       inscriptions: {
         Row: {
+          preuve_path: string | null
+          embarque: boolean
+          embarque_le: string | null
+          embarque_par: string | null
           bagages: number
           bus_id: string | null
           caravane_id: string
@@ -162,6 +169,10 @@ export type Database = {
           valide_par: string | null
         }
         Insert: {
+          preuve_path?: string | null
+          embarque?: boolean
+          embarque_le?: string | null
+          embarque_par?: string | null
           bagages?: number
           bus_id?: string | null
           caravane_id: string
@@ -183,6 +194,10 @@ export type Database = {
           valide_par?: string | null
         }
         Update: {
+          preuve_path?: string | null
+          embarque?: boolean
+          embarque_le?: string | null
+          embarque_par?: string | null
           bagages?: number
           bus_id?: string | null
           caravane_id?: string
@@ -281,6 +296,22 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      get_ticket: {
+        Args: { _id: string }
+        Returns: {
+          id: string
+          reference: string
+          nom_complet: string
+          telephone: string
+          statut: string
+          montant: number
+          caravane_titre: string
+          caravane_trajet: string
+          caravane_date: string
+          bus_nom: string
+          bus_numero: number
+        }[]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
