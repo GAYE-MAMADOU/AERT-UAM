@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
+import { compressImage } from "@/lib/image";
 import { submitInscription } from "@/lib/inscriptions.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -75,14 +76,11 @@ function CaravanesPublic() {
     }
     load();
 
-    const channel = supabase
-      .channel("caravanes-public")
-      .on("postgres_changes", { event: "*", schema: "public", table: "caravanes" }, () => load())
-      .subscribe();
+    const timer = setInterval(() => document.visibilityState === "visible" && load(), 60000);
 
     return () => {
       ignore = true;
-      supabase.removeChannel(channel);
+      clearInterval(timer);
     };
   }, []);
 
@@ -169,9 +167,23 @@ function InscriptionDialog({ caravane }: { caravane: Caravane }) {
 
   // « Payer » ouvre le compte marchand dans un nouvel onglet ; la fenêtre
   // d'envoi de la capture attend derrière.
-  function pay(e: React.FormEvent) {
+  // Les places sont vérifiées AVANT d'envoyer l'étudiant payer.
+  async function pay(e: React.FormEvent) {
     e.preventDefault();
-    window.open(caravane.lien_paiement!, "_blank", "noopener,noreferrer");
+    // Onglet ouvert tout de suite, sinon le navigateur le bloque après l'attente
+    const tab = window.open("", "_blank");
+    const { data: left, error } = await supabase.rpc("places_restantes", {
+      _caravane: caravane.id,
+    });
+    if (error || !left) {
+      tab?.close();
+      toast.error(error ? "Vérification impossible, réessaie." : "La caravane est complète.");
+      return;
+    }
+    if (tab) {
+      tab.opener = null;
+      tab.location.href = caravane.lien_paiement!;
+    }
     setStep("preuve");
   }
 
@@ -189,8 +201,8 @@ function InscriptionDialog({ caravane }: { caravane: Caravane }) {
       bagages: String(bagages),
       reference_transaction: txRef,
     }).forEach(([k, v]) => form.append(k, v));
-    form.append("preuve", preuve);
     try {
+      form.append("preuve", await compressImage(preuve));
       const res = await send({ data: form });
       if (!res.id) {
         toast.error(res.error);
@@ -200,7 +212,7 @@ function InscriptionDialog({ caravane }: { caravane: Caravane }) {
       setOpen(false);
       navigate({ to: "/billet/$id", params: { id: res.id } });
     } catch {
-      toast.error("Envoi impossible. Vérifie tes informations et la capture (4 Mo maximum).");
+      toast.error("Envoi impossible. Vérifie tes informations et ta capture (JPG ou PNG).");
     } finally {
       setLoading(false);
     }
@@ -229,7 +241,7 @@ function InscriptionDialog({ caravane }: { caravane: Caravane }) {
           <form onSubmit={pay} className="space-y-3">
             <div>
               <Label>Nom complet</Label>
-              <Input required minLength={2} value={nom} onChange={(e) => setNom(e.target.value)} />
+              <Input required minLength={2} maxLength={120} value={nom} onChange={(e) => setNom(e.target.value)} />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -238,6 +250,7 @@ function InscriptionDialog({ caravane }: { caravane: Caravane }) {
                   required
                   type="tel"
                   minLength={7}
+                  maxLength={20}
                   value={tel}
                   onChange={(e) => setTel(e.target.value)}
                   placeholder="77 000 00 00"
@@ -257,11 +270,11 @@ function InscriptionDialog({ caravane }: { caravane: Caravane }) {
             </div>
             <div>
               <Label>Email (optionnel)</Label>
-              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <Input type="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
             </div>
             <div>
               <Label>Filière (optionnel)</Label>
-              <Input value={filiere} onChange={(e) => setFiliere(e.target.value)} />
+              <Input maxLength={120} value={filiere} onChange={(e) => setFiliere(e.target.value)} />
             </div>
             <div className="rounded-md border border-gold/40 bg-gold/5 p-3 text-xs flex items-start gap-2">
               <CreditCard className="h-4 w-4 mt-0.5 text-primary shrink-0" />
@@ -284,7 +297,7 @@ function InscriptionDialog({ caravane }: { caravane: Caravane }) {
                 rel="noopener noreferrer"
                 className="underline text-primary"
               >
-                Rouvrir la page de paiement
+                Ouvrir la page de paiement
               </a>
             </p>
             <div>
@@ -292,7 +305,7 @@ function InscriptionDialog({ caravane }: { caravane: Caravane }) {
               <Input
                 required
                 type="file"
-                accept="image/jpeg,image/png,image/webp"
+                accept="image/jpeg,image/png"
                 onChange={(e) => setPreuve(e.target.files?.[0] ?? null)}
               />
             </div>

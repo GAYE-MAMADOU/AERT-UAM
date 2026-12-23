@@ -7,18 +7,20 @@ async function assertStaff(ctx: { supabase: any; userId: string }) {
   if (!data) throw new Error("Forbidden");
 }
 
-// Extrait un UUID depuis un texte scanné (URL complète du billet, ou UUID brut).
+// N'accepte qu'un UUID seul ou une adresse de billet ; tout le reste est rejeté.
 function extractInscriptionId(scanned: string): string | null {
-  const match = scanned.match(
-    /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,
-  );
-  return match ? match[0] : null;
+  const match = scanned
+    .trim()
+    .match(
+      /^(?:https?:\/\/[^\s?#]+\/billet\/)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i,
+    );
+  return match ? match[1] : null;
 }
 
 export const checkInInscription = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d: { scanned: string }) => {
-    if (!d?.scanned) throw new Error("Donnée scannée manquante");
+    if (typeof d?.scanned !== "string" || !d.scanned || d.scanned.length > 300) throw new Error("Donnée scannée manquante");
     return d;
   })
   .handler(async ({ data, context }) => {
@@ -61,15 +63,29 @@ export const checkInInscription = createServerFn({ method: "POST" })
       };
     }
 
-    const { error: updErr } = await supabaseAdmin
+    // Condition sur embarque : deux contrôleurs ne peuvent pas faire entrer le même billet
+    const { data: boarded, error: updErr } = await supabaseAdmin
       .from("inscriptions")
       .update({
         embarque: true,
         embarque_le: new Date().toISOString(),
         embarque_par: context.userId,
       })
-      .eq("id", id);
+      .eq("id", id)
+      .eq("statut", "valide")
+      .eq("embarque", false)
+      .select("id");
     if (updErr) throw new Error(updErr.message);
+    if (!boarded?.length) {
+      return {
+        status: "already" as const,
+        nom_complet: insc.nom_complet,
+        reference: insc.reference,
+        caravane_titre: caravane?.titre ?? "",
+        bus_label: bus ? `${bus.nom ?? "Car"} (N°${bus.numero})` : null,
+        embarque_le: null,
+      };
+    }
 
     return {
       status: "ok" as const,

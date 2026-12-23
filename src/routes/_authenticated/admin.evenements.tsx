@@ -149,7 +149,11 @@ function MediaManager({ eventId, medias, onOpen, onChange }: {
     setUploading(true);
     try {
       for (const file of Array.from(files)) {
-        const ext = file.name.split(".").pop() ?? "bin";
+        const ext = ({ "image/jpeg": "jpg", "image/png": "png", "video/mp4": "mp4" } as Record<string, string>)[file.type];
+        const max = file.type === "video/mp4" ? 50 : 5;
+        if (!ext || file.size > max * 1024 * 1024) {
+          throw new Error(`${file.name} : JPG/PNG (5 Mo max) ou MP4 (50 Mo max) uniquement.`);
+        }
         const path = `${eventId}/${crypto.randomUUID()}.${ext}`;
         const { error: upErr } = await supabase.storage.from("archives").upload(path, file, {
           contentType: file.type, upsert: false,
@@ -188,7 +192,7 @@ function MediaManager({ eventId, medias, onOpen, onChange }: {
         </button>
         {shown && (
           <div className="flex items-center gap-2">
-            <input ref={fileRef} type="file" multiple accept="image/*,video/*" hidden onChange={(e) => upload(e.target.files)} />
+            <input ref={fileRef} type="file" multiple accept="image/jpeg,image/png,video/mp4" hidden onChange={(e) => upload(e.target.files)} />
             <Button size="sm" variant="outline" disabled={uploading} onClick={() => fileRef.current?.click()}>
               <Upload className="h-3.5 w-3.5 mr-1" /> {uploading ? "Upload..." : "Ajouter"}
             </Button>

@@ -76,12 +76,18 @@ function CaravaneDetail() {
 
   // Realtime: refresh on bus & inscriptions changes for this caravane
   useEffect(() => {
+    // Regroupe les mises à jour quand beaucoup d'inscriptions arrivent d'un coup
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => {
+      clearTimeout(timer);
+      timer = setTimeout(load, 1000);
+    };
     const ch = supabase
       .channel(`caravane-${id}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "bus", filter: `caravane_id=eq.${id}` }, () => load())
-      .on("postgres_changes", { event: "*", schema: "public", table: "inscriptions", filter: `caravane_id=eq.${id}` }, () => load())
+      .on("postgres_changes", { event: "*", schema: "public", table: "bus", filter: `caravane_id=eq.${id}` }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "inscriptions", filter: `caravane_id=eq.${id}` }, refresh)
       .subscribe();
-    return () => { supabase.removeChannel(ch); };
+    return () => { clearTimeout(timer); supabase.removeChannel(ch); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
@@ -157,31 +163,21 @@ function CaravaneDetail() {
       .toUpperCase()
       .replace(/[^A-Z0-9]/g, "");
     if (txRef.length < 6) { toast.error("Saisis le numéro de transaction"); return; }
-    const bus = pickOpenBus();
-    if (!bus) { toast.error("Aucun bus ouvert disponible. Ouvre un nouveau bus."); return; }
-
-    const { data: u } = await supabase.auth.getUser();
-    const { error } = await supabase.from("inscriptions").update({
-      statut: "valide", reference_transaction: txRef, bus_id: bus.id,
-      valide_par: u.user?.id, valide_le: new Date().toISOString(),
-    }).eq("id", insc.id);
+    const { data: busNom, error } = await supabase.rpc("validate_inscription", {
+      _id: insc.id,
+      _transaction: txRef,
+    });
     if (error) {
       toast.error(error.code === "23505" ? "Ce numéro de transaction est déjà utilisé par une autre inscription." : error.message);
       return;
     }
-
-    // Si le bus devient plein, on le marque comme plein
-    const newCount = countInBus(bus.id) + 1;
-    if (newCount >= bus.places_total) {
-      await supabase.from("bus").update({ status: "plein" }).eq("id", bus.id);
-    }
-    toast.success(`Validé · placé dans ${bus.nom ?? "Bus " + bus.numero}`);
+    toast.success(`Validé · placé dans ${busNom}`);
     load();
   }
 
   async function refuse(insc: Inscription) {
     if (!confirm("Marquer ce paiement comme refusé ?")) return;
-    const { error } = await supabase.from("inscriptions").update({ statut: "refuse" }).eq("id", insc.id);
+    const { error } = await supabase.from("inscriptions").update({ statut: "refuse" }).eq("id", insc.id).eq("statut", "en_attente");
     if (error) toast.error(error.message);
     else { toast.success("Refusé"); load(); }
   }

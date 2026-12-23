@@ -3,19 +3,30 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 const BUCKET = "preuves-paiement";
-const MAX_SIZE = 4 * 1024 * 1024;
+const MAX_SIZE = 3 * 1024 * 1024;
 const TYPES: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
-  "image/webp": "webp",
 };
 
 const schema = z.object({
   caravane_id: z.string().uuid(),
-  nom_complet: z.string().trim().min(2).max(120),
-  telephone: z.string().trim().min(7).max(30),
-  email: z.union([z.literal(""), z.string().email()]),
-  filiere: z.string().trim().max(120),
+  nom_complet: z
+    .string()
+    .trim()
+    .min(2)
+    .max(120)
+    .regex(/^[\p{L}\p{M}' ’.-]+$/u),
+  telephone: z
+    .string()
+    .trim()
+    .regex(/^\+?[0-9 ]{7,20}$/),
+  email: z.union([z.literal(""), z.string().max(254).email()]),
+  filiere: z
+    .string()
+    .trim()
+    .max(120)
+    .regex(/^[^<>]*$/),
   bagages: z.coerce.number().int().min(1).max(20),
   reference_transaction: z
     .string()
@@ -29,7 +40,7 @@ export const submitInscription = createServerFn({ method: "POST" })
     if (!(form instanceof FormData)) throw new Error("Formulaire invalide");
     const preuve = form.get("preuve");
     if (!(preuve instanceof File) || !TYPES[preuve.type] || preuve.size > MAX_SIZE) {
-      throw new Error("Joins une capture d'écran (JPG, PNG ou WebP, 4 Mo maximum).");
+      throw new Error("Joins une capture d'écran (JPG ou PNG, 3 Mo maximum).");
     }
     const fields = Object.fromEntries([...form.entries()].filter(([k]) => k !== "preuve"));
     return { ...schema.parse(fields), preuve };
@@ -38,53 +49,50 @@ export const submitInscription = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { preuve, ...fields } = data;
 
-    const { data: caravane } = await supabaseAdmin
-      .from("caravanes")
-      .select("prix, status, lien_paiement")
-      .eq("id", fields.caravane_id)
-      .maybeSingle();
-    if (!caravane || caravane.status !== "ouverte" || !caravane.lien_paiement) {
-      return { id: null, error: "Les inscriptions à cette caravane ne sont pas ouvertes." };
+    // Le type annoncé par le navigateur peut être falsifié : on lit la signature du fichier.
+    const bytes = new Uint8Array(await preuve.arrayBuffer());
+    const isJpg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    const isPng = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((b, i) => bytes[i] === b);
+    if (!(preuve.type === "image/jpeg" ? isJpg : isPng)) {
+      return { id: null, error: "Ce fichier n'est pas une image JPG ou PNG valide." };
     }
 
-    const id = crypto.randomUUID();
-    const path = `${fields.caravane_id}/${id}.${TYPES[preuve.type]}`;
+    const newId = crypto.randomUUID();
+    const path = `${fields.caravane_id}/${newId}.${TYPES[preuve.type]}`;
     const upload = await supabaseAdmin.storage
       .from(BUCKET)
-      .upload(path, await preuve.arrayBuffer(), { contentType: preuve.type });
+      .upload(path, bytes, { contentType: preuve.type });
     if (upload.error) {
       console.error("Upload preuve", upload.error.message);
       return { id: null, error: "Impossible d'envoyer la capture. Réessaie." };
     }
 
-    // La référence est tirée au hasard par la base : on réessaie en cas de doublon.
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const { error } = await supabaseAdmin.from("inscriptions").insert({
-        ...fields,
-        id,
-        email: fields.email || null,
-        filiere: fields.filiere || null,
-        reference_transaction: fields.reference_transaction,
-        montant: caravane.prix,
-        moyen_paiement: "manuel",
-        statut: "en_attente",
-        preuve_path: path,
-      });
-      if (!error) return { id, error: null };
-      if (error.message.includes("inscriptions_transaction_unique")) {
-        await supabaseAdmin.storage.from(BUCKET).remove([path]);
-        return {
-          id: null,
-          error: "Ce numéro de transaction a déjà été utilisé. Vérifie-le ou contacte le bureau.",
-        };
-      }
-      if (error.code !== "23505") {
-        console.error("Insertion inscription", error.message);
-        break;
-      }
-    }
+    const { data: id, error } = await supabaseAdmin.rpc("create_inscription", {
+      _id: newId,
+      _caravane: fields.caravane_id,
+      _nom: fields.nom_complet,
+      _telephone: fields.telephone,
+      _email: fields.email,
+      _filiere: fields.filiere,
+      _bagages: fields.bagages,
+      _transaction: fields.reference_transaction,
+      _preuve: path,
+    });
+    if (!error && id === newId) return { id: newId, error: null };
+
+    // Échec, ou billet déjà créé auparavant : la capture envoyée ne sert pas.
     await supabaseAdmin.storage.from(BUCKET).remove([path]);
-    return { id: null, error: "Inscription impossible. Contacte le bureau." };
+    if (!error) return { id: id as string, error: null };
+
+    const known: Record<string, string> = {
+      inscriptions_transaction_unique: "Ce numéro de transaction a déjà été utilisé.",
+      inscriptions_telephone_unique: "Ce numéro de téléphone a déjà une inscription sur cette caravane.",
+      COMPLET: "La caravane est complète. Si tu as déjà payé, contacte le bureau.",
+      FERMEE: "Les inscriptions à cette caravane sont fermées.",
+    };
+    const key = Object.keys(known).find((k) => error.message.includes(k));
+    if (!key) console.error("Inscription", error.message);
+    return { id: null, error: key ? known[key] : "Inscription impossible. Contacte le bureau." };
   });
 
 // Lien temporaire vers la capture, réservé aux admins et au bureau.

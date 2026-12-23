@@ -296,6 +296,22 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      places_restantes: { Args: { _caravane: string }; Returns: number }
+      validate_inscription: { Args: { _id: string; _transaction: string }; Returns: string }
+      create_inscription: {
+        Args: {
+          _id: string
+          _caravane: string
+          _nom: string
+          _telephone: string
+          _email: string
+          _filiere: string
+          _bagages: number
+          _transaction: string
+          _preuve: string
+        }
+        Returns: string
+      }
       get_ticket: {
         Args: { _id: string }
         Returns: {
